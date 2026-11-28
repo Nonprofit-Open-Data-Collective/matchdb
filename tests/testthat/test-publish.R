@@ -25,7 +25,8 @@ test_that("a changed file or another normalizer's bundle is refused", {
   st <- jsonlite::read_json(file.path(dir, "stamp.json"))
   st$normalize_signature <- "v1-someotherone"
   jsonlite::write_json(st, file.path(dir, "stamp.json"), auto_unbox = TRUE)
-  expect_error(md_reference("t", root, build_index = FALSE), "republish it")
+  expect_error(md_reference("t", root, build_index = FALSE),
+               'v1-someotherone.*md_fetch_reference\\("t"\\).*republish the bundle')
   dir <- suppressMessages(md_publish(sp, root, con))           # a good bundle again
   write("tampered", file.path(dir, "token_idf.parquet"))
   expect_error(md_reference("t", root, build_index = FALSE), "token_idf.parquet .* md5")

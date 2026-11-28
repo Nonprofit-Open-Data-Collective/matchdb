@@ -99,6 +99,74 @@ test_that("a published bundle fetched from a remote reads back intact", {
   expect_error(md_fetch_reference("nope", remote = url, root = local), "nothing is published as nope")
 })
 
+# A remote bundle and a local copy of it; the local copy's stamp is rewritten
+# to an older normalizer, as if fetched before a rebuild under the same spec hash.
+stale_copy <- function(con) {
+  remote <- tempfile("remote"); pub <- file.path(remote, "publish")
+  rdir <- suppressMessages(md_publish(md_spec(label = "t"), pub, con))
+  url <- paste0("file:///", normalizePath(remote, winslash = "/"))
+  local <- tempfile("local")
+  ldir <- suppressMessages(md_fetch_reference("t", remote = url, root = local))
+  set_sig <- function(dir, s) {
+    st <- jsonlite::read_json(file.path(dir, "stamp.json"))
+    st$normalize_signature <- s
+    jsonlite::write_json(st, file.path(dir, "stamp.json"), auto_unbox = TRUE, pretty = TRUE,
+                         digits = NA, na = "null", null = "null")
+  }
+  set_sig(ldir, "v1-old")
+  list(url = url, local = local, ldir = ldir, rdir = rdir, set_sig = set_sig)
+}
+
+test_that("md_reference(fetch = 'missing') fetches a stale local bundle again", {
+  con <- compile_db(); on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+  withr::local_envvar(MATCHDB_DATA = tempfile("ws"))
+  s <- stale_copy(con)
+  op <- options(matchdb.remote = s$url); on.exit(options(op), add = TRUE)
+  b <- suppressMessages(md_reference("t", s$local, build_index = FALSE, fetch = "missing"))
+  expect_identical(b$stamp$normalize_signature, npnormalize::np_normalize_signature())
+  # the data files matched their md5s, so only the stamp was replaced
+  lg <- md_log(kind = "fetch_reference", n = 1)
+  expect_true(lg$downloaded == 0 && lg$reused > 0)
+  # pinned to the spec hash, the same
+  s$set_sig(s$ldir, "v1-old")
+  b <- suppressMessages(md_reference("t", s$local, spec_hash = basename(s$ldir),
+                                     build_index = FALSE, fetch = "missing"))
+  expect_identical(b$stamp$normalize_signature, npnormalize::np_normalize_signature())
+})
+
+test_that("a stale bundle says what to run when it cannot be fixed by fetching", {
+  con <- compile_db(); on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+  withr::local_envvar(MATCHDB_DATA = tempfile("ws"))
+  s <- stale_copy(con)
+  # fetch = FALSE: not checked, both remedies offered
+  expect_error(md_reference("t", s$local, build_index = FALSE),
+               'v1-old.*md_fetch_reference\\("t"\\).*republish')
+  # the remote cannot be reached
+  op <- options(matchdb.remote = paste0("file:///", tempfile("gone")))
+  on.exit(options(op), add = TRUE)
+  expect_error(suppressMessages(md_reference("t", s$local, build_index = FALSE, fetch = "missing")),
+               'fetching it again failed.*md_fetch_reference\\("t"\\)')
+  # the remote itself has the older normalizer
+  options(matchdb.remote = s$url)
+  s$set_sig(s$rdir, "v1-old")
+  expect_error(suppressMessages(md_reference("t", s$local, build_index = FALSE, fetch = "missing")),
+               "remote copy was fetched again.*install (the )?npnormalize")
+})
+
+test_that("an up-to-date local bundle is not fetched again", {
+  con <- compile_db(); on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+  withr::local_envvar(MATCHDB_DATA = tempfile("ws"))
+  s <- stale_copy(con)
+  s$set_sig(s$ldir, npnormalize::np_normalize_signature())
+  # an unreachable remote proves nothing is fetched
+  op <- options(matchdb.remote = paste0("file:///", tempfile("gone")))
+  on.exit(options(op), add = TRUE)
+  n <- nrow(md_log())
+  expect_no_message(md_reference("t", s$local, build_index = FALSE, fetch = "missing"),
+                    message = "fetching")
+  expect_equal(nrow(md_log()), n)
+})
+
 test_that("a fetched file that does not match its md5 is not kept", {
   con <- compile_db(); on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
   remote <- tempfile("remote"); pub <- file.path(remote, "publish")

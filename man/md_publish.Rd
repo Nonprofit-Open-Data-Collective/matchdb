@@ -37,7 +37,10 @@ only suggests; without it the index is skipped with a message.}
 
 \item{fetch}{Download the bundle first with \code{\link[=md_fetch_reference]{md_fetch_reference()}}: \code{TRUE}
 always (a bundle already here and intact is not downloaded again),
-\code{"missing"} only when the label is not published locally.}
+\code{"missing"} only when the label is not published locally. Unless \code{fetch} is
+\code{FALSE}, a local bundle built by a different normalizer than the installed
+one is fetched again once, because a bundle rebuilt under a new normalizer
+keeps its spec hash and path.}
 }
 \value{
 The bundle directory, invisibly.

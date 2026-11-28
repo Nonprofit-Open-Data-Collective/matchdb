@@ -137,7 +137,10 @@ md_publish_pointer <- function(label, spec_hash, root = md_path("publish")) {
 #'   only suggests; without it the index is skipped with a message.
 #' @param fetch Download the bundle first with [md_fetch_reference()]: `TRUE`
 #'   always (a bundle already here and intact is not downloaded again),
-#'   `"missing"` only when the label is not published locally.
+#'   `"missing"` only when the label is not published locally. Unless `fetch` is
+#'   `FALSE`, a local bundle built by a different normalizer than the installed
+#'   one is fetched again once, because a bundle rebuilt under a new normalizer
+#'   keeps its spec hash and path.
 #' @return For `md_reference()`, a list: `reference` (an `np_reference`),
 #'   `name_freq`, `token_idf`, `addr_freq` (an `np_addr_freq`, when published),
 #'   `places` (a list of the `place`, `place_layer` and `place_unit` rows for
@@ -151,9 +154,8 @@ md_reference <- function(label, root = md_path("publish"), spec_hash = NULL,
     if (!is.null(spec_hash)) return(file.exists(file.path(root, label, spec_hash, "stamp.json")))
     file.exists(f) && !is.null(jsonlite::read_json(f)[[label]])
   }
-  if (isTRUE(fetch) || (identical(fetch, "missing") && !local_has())) {
-    md_fetch_reference(label, spec_hash = spec_hash, root = root)
-  }
+  fetched <- isTRUE(fetch) || (identical(fetch, "missing") && !local_has())
+  if (fetched) md_fetch_reference(label, spec_hash = spec_hash, root = root)
   if (is.null(spec_hash)) {
     f <- file.path(root, "latest.json")
     if (!file.exists(f)) stop("no latest.json under ", root, call. = FALSE)
@@ -164,9 +166,19 @@ md_reference <- function(label, root = md_path("publish"), spec_hash = NULL,
   dir <- file.path(root, label, spec_hash)
   stamp <- jsonlite::read_json(file.path(dir, "stamp.json"))
   sig <- npnormalize::np_normalize_signature()
+  # The spec hash leaves out the normalizer, so a bundle rebuilt under a new
+  # one is republished at the same path and a local copy can be out of date.
+  # Fetch the same bundle again once before giving up (dev/REFERENCE-CACHE-NOTE.md).
+  if (!identical(stamp$normalize_signature, sig) && !isFALSE(fetch) && !fetched) {
+    err <- tryCatch({
+      md_fetch_reference(label, spec_hash = spec_hash, root = root); NULL
+    }, error = conditionMessage)
+    if (!is.null(err)) .md_stale_bundle_stop(label, spec_hash, stamp, sig, "unreachable", err)
+    fetched <- TRUE
+    stamp <- jsonlite::read_json(file.path(dir, "stamp.json"))
+  }
   if (!identical(stamp$normalize_signature, sig)) {
-    stop(sprintf("bundle %s/%s was built by normalizer %s; the installed one is %s. Its derived columns and statistics would be wrong for this normalizer - republish it.",
-                 label, spec_hash, stamp$normalize_signature, sig), call. = FALSE)
+    .md_stale_bundle_stop(label, spec_hash, stamp, sig, if (fetched) "remote" else "local")
   }
   for (fn in names(stamp$files)) {
     got <- unname(tools::md5sum(file.path(dir, fn)))
@@ -206,6 +218,34 @@ md_reference <- function(label, root = md_path("publish"), spec_hash = NULL,
     }
   }
   out
+}
+
+# The error for a bundle whose normalizer is not the installed one. `case`:
+# "local" - not checked against the remote, so either cause is possible;
+# "remote" - just fetched, so the remote copy itself has the other normalizer;
+# "unreachable" - the local copy is out of date and fetching it again failed.
+.md_stale_bundle_stop <- function(label, spec_hash, stamp, sig, case, err = NULL) {
+  built <- stamp$npnormalize_version
+  built <- if (is.null(built) || is.na(built)) "" else sprintf(" (npnormalize %s)", built)
+  have <- .md_pkg_version("npnormalize")
+  head <- sprintf("bundle %s/%s was built by normalizer %s%s; the installed one is %s (npnormalize %s).",
+                  label, spec_hash, stamp$normalize_signature, built, sig, have)
+  fetch_cmd <- sprintf('md_fetch_reference("%s")', label)
+  install <- if (nzchar(built) && !identical(stamp$npnormalize_version, have)) {
+    sprintf("install npnormalize %s", stamp$npnormalize_version)
+  } else "install the npnormalize that built it"
+  body <- switch(case,
+    local = sprintf(paste0(
+      "\n* If the remote has rebuilt it since you downloaded it, fetch it again: %s, ",
+      "or md_reference(..., fetch = TRUE).\n* If the remote copy was built the same way, ",
+      "%s, or republish the bundle with this normalizer."), fetch_cmd, install),
+    remote = sprintf(paste0(
+      "\nThe remote copy was fetched again and has the same normalizer, so it was ",
+      "published that way: %s, or republish the bundle with this normalizer."), install),
+    unreachable = sprintf(paste0(
+      "\nThe local copy may be out of date, but fetching it again failed: %s\n",
+      "Run %s when the remote can be reached, or %s."), err, fetch_cmd, install))
+  stop(head, body, call. = FALSE)
 }
 
 # Parquet through DuckDB, so publishing needs no arrow dependency.
