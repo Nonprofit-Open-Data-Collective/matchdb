@@ -328,9 +328,9 @@ md_guard_key <- function(x) {
   DBI::dbExecute(con, sprintf("
     CREATE OR REPLACE TEMP MACRO md_guard_key(s) AS COALESCE(array_to_string(
       list_filter(
-        list_transform(list_filter(string_split(md_guard_clean(s), ' '), t -> t <> ''),
-                       t -> CASE t %s ELSE t END),
-        t -> NOT list_contains(%s, t)),
+        list_transform(list_filter(string_split(md_guard_clean(s), ' '), lambda t: t <> ''),
+                       lambda t: CASE t %s ELSE t END),
+        lambda t: NOT list_contains(%s, t)),
       ' '), '')", abbr_sql, stop_sql))
   .md_placeholder_macro(con)
   invisible(TRUE)
