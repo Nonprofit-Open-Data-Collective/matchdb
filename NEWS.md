@@ -1,5 +1,22 @@
 # matchdb (development version)
 
+## A downloaded reference that is out of date is fetched again
+
+* **`md_reference()` fetches a bundle again when its normalizer is not the
+  installed one.** A bundle's spec hash leaves out the normalizer, so a bundle
+  rebuilt under a new npnormalize is republished at the same path. With
+  `fetch = "missing"`, a copy downloaded before the rebuild counted as present
+  and then failed the normalizer check, so pfmatch users with an older download
+  could not load their reference. Unless `fetch = FALSE`, `md_reference()` now
+  fetches the same bundle once more and reads it again; only files whose md5
+  changed are downloaded (`dev/REFERENCE-CACHE-NOTE.md`, fixes 1 and 2).
+* **The error for a normalizer mismatch says what to run.** It used to say only
+  "republish it", which most users of a downloaded reference cannot do and which
+  was wrong when the remote copy was already current. It now gives the
+  `md_fetch_reference()` call when the local copy may be out of date, says when
+  fetching again failed, and names the npnormalize version that built the
+  bundle when the remote copy itself was built with another normalizer.
+
 ## Three things the first release through the runner exposed
 
 The npnormalize 0.1.9 release was the first one carried end to end by

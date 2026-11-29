@@ -2,6 +2,8 @@
 
 This dev note comes from the intermediaries project (`Nonprofit-Open-Data-Collective/intermediaries`) and is dated 2026-11-26. It was found while preparing the full TY2021–2024 990-PF match in pfmatch, which loads its reference with `matchdb::md_reference(tier, fetch = "missing")`.
 
+**Status:** fixes 1 and 2 from section 3 are applied, with the tests from section 4 (`tests/testthat/test-lookup.R`). Fixes 3 and 4 are still open. A republish that keeps the normalizer but changes the data is still loaded from the old local copy without an error.
+
 **Request:** `md_reference()` should detect that a local bundle no longer matches what the remote publishes under the same `label/spec_hash`, and download it again. That covers the case where the remote republished the bundle under a new normalizer. The error message for a signature mismatch should also say what to run.
 
 ---
