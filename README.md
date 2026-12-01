@@ -1,5 +1,7 @@
 # matchdb
 
+[![R-CMD-check](https://github.com/Nonprofit-Open-Data-Collective/matchdb/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/Nonprofit-Open-Data-Collective/matchdb/actions/workflows/R-CMD-check.yaml)
+
 A disambiguation database for nonprofit record linkage: every name and address
 the IRS and 990 filers have recorded for each EIN, with its source, normalized
 once and compiled on demand into the reference frame that

@@ -75,9 +75,9 @@ md_ingest_officers <- function(version, con = NULL) {
   drop <- paste0("'", .md_person_drop, "'", collapse = ", ")
   sprintf("CASE WHEN len(list_filter(string_split(trim(regexp_replace(regexp_replace(
                   upper(%s), '[^A-Z ]', ' ', 'g'), ' +', ' ', 'g')), ' '),
-                  w -> length(w) >= 2 AND w NOT IN (%s))) >= 2
+                  lambda w: length(w) >= 2 AND w NOT IN (%s))) >= 2
            THEN array_to_string(list_sort(list_distinct(list_filter(
                   string_split(trim(regexp_replace(regexp_replace(upper(%s), '[^A-Z ]', ' ', 'g'),
-                  ' +', ' ', 'g')), ' '), w -> length(w) >= 2 AND w NOT IN (%s)))), ' ')
+                  ' +', ' ', 'g')), ' '), lambda w: length(w) >= 2 AND w NOT IN (%s)))), ' ')
            END", col, drop, col, drop)
 }

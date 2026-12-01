@@ -50,7 +50,9 @@
 md_log <- function(kind = NULL, n = NULL) {
   f <- file.path(.md_log_dir(), "runs-index.csv")
   if (!file.exists(f)) { message("nothing logged yet under ", .md_log_dir()); return(invisible(NULL)) }
-  d <- utils::read.csv(f, stringsAsFactors = FALSE, colClasses = c(note = "character"))
+  cols <- names(utils::read.csv(f, nrows = 1L, check.names = FALSE))
+  d <- utils::read.csv(f, stringsAsFactors = FALSE,
+                       colClasses = .md_log_classes[intersect(cols, names(.md_log_classes))])
   if (!is.null(kind)) d <- d[d$kind %in% kind, , drop = FALSE]
   if (!is.null(n)) d <- utils::tail(d, n)
   rownames(d) <- NULL
@@ -145,6 +147,14 @@ print.md_status <- function(x, ...) {
                   "copied", "reused", "failed", "bytes", "elapsed_seconds", "matchdb_version",
                   "npnormalize_version", "npnormalize_commit", "npmatch_version",
                   "npmatch_commit", "normalize_signature", "note", "log_file")
+
+# Fixed column types for reading the index back: left to read.csv, a column's
+# type follows its values (elapsed_seconds is integer while every run took 0 s,
+# an all-digit spec_hash is a number), so earlier rows would change type as
+# rows are added.
+.md_log_classes <- stats::setNames(rep("character", length(.md_log_cols)), .md_log_cols)
+.md_log_classes[c("files", "downloaded", "copied", "reused", "failed")] <- "integer"
+.md_log_classes[c("bytes", "elapsed_seconds")] <- "numeric"
 
 # Record one action. `files` is a per-file data frame (written as the run's CSV)
 # and `detail` a list (written as its JSON); either may be NULL. Never throws.

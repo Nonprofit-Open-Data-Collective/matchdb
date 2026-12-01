@@ -1,5 +1,10 @@
 # matchdb (development version)
 
+* **Works with duckdb 2.0.** The SQL for the person key and the guard key used
+  the `x -> expr` lambda, which duckdb 2.0 rejects. It now uses
+  `lambda x: expr`, available since duckdb 1.3.0, which is now the minimum
+  version. CI runs R CMD check on macOS, Windows and Ubuntu.
+
 ## A downloaded reference that is out of date is fetched again
 
 * **`md_reference()` fetches a bundle again when its normalizer is not the
